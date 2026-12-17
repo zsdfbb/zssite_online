@@ -28,8 +28,8 @@
         /usr/bin/python3 scripts/sync_index_signal_blog.py --push >> logs/index-signal.log 2>&1
 
 说明：
-    - **数据先更新再取**：开跑前调 `./fenglai update --datasets index_daily csindex_daily`
-      （约 1 分钟，只拉信号用到的两张行情表）。更新失败（SDK 登不上 / 断网 / 限流）
+    - **数据先更新再取**：开跑前调 `./fenglai daily`
+      （约 1.5 分钟，只跑每天会变的那 5 张表，含行情与估值）。更新失败（SDK 登不上 / 断网 / 限流）
       不终止，用库里现有数据出报告，并在文首挂数据陈旧的警告。
     - 输出与前端只依赖标准库，不装 pandas，也不需要 FenglaiData 的 .venv。
     - 数据没换（周末、节假日、库里还没更新）时正文逐字相同，脚本直接跳过，不会产生空提交。
@@ -57,7 +57,7 @@ FENGLAI_ROOT = Path(
     os.environ.get("FENGLAI_DATA_ROOT", str(Path.home() / "Develop" / "FenglaiData"))
 )
 FENGLAI_CLI = FENGLAI_ROOT / "fenglai"
-# 每日增量的超时（秒）。实测两张表约 1 分钟，留出 SDK 重试与限流的余量
+# 每日增量的超时（秒）。实测 ./fenglai daily 约 1.5 分钟，留出 SDK 重试与限流的余量
 UPDATE_TIMEOUT = 900
 
 # ---------------------------------------------------------------------------
@@ -110,19 +110,16 @@ ORDER BY code, d
 def update_data() -> None:
     """先跑 FenglaiData 的每日增量，把最新交易日数据拉进库再取数。
 
-    只更新信号用得到的两个行情表（index_daily 覆盖沪深300，csindex_daily 覆盖红利低波
-    全收益 H20269），不为这两条均线去拉全市场 5000 多只股票。
+    走 `./fenglai daily`（每天会变的那 5 张表，约 1.5 分钟），而不是 `./fenglai update`
+    （还带 20 分钟的财务表）。
 
     失败不终止：SDK 登不上、限流、断网时继续跑，用库里已有的数据出报告，
     文章顶部会因数据过旧而挂上警告。
     """
     if not FENGLAI_CLI.exists():
         raise SystemExit(f"找不到取数入口：{FENGLAI_CLI}（用 FENGLAI_DATA_ROOT 指定）")
-    cmd = [
-        str(FENGLAI_CLI), "update",
-        "--datasets", "index_daily", "csindex_daily",
-    ]
-    print(f"[update] {' '.join(cmd[1:])} …（约 1 分钟）", flush=True)
+    cmd = [str(FENGLAI_CLI), "daily"]
+    print(f"[update] {' '.join(cmd[1:])} …（约 1.5 分钟）", flush=True)
     try:
         proc = subprocess.run(
             cmd, cwd=FENGLAI_ROOT, capture_output=True, text=True, timeout=UPDATE_TIMEOUT
@@ -159,7 +156,7 @@ def fetch_closes() -> dict[str, list[tuple[str, float]]]:
         raise SystemExit(
             f"取数结果里没有 {RED_MAIN}（中证红利低波动全收益）。\n"
             "确认 FenglaiData 的 config/config.toml 的 [csi_index] 含 H20269，"
-            "并跑过 ./fenglai update --datasets csindex_daily"
+            "并跑过 ./fenglai daily"
         )
     for rows in out.values():
         rows.sort()
@@ -281,7 +278,7 @@ def build_body(closes: dict[str, list[tuple[str, float]]], now: datetime) -> str
         if lag > 4:
             warnings.append(
                 f"{name}的数据停在 {d}，距今 {lag} 天，对应的信号可能已失效，"
-                "先确认 FenglaiData 的 `./fenglai update` 是否跑过再照此执行。"
+                "先确认 FenglaiData 的 `./fenglai daily` 是否跑过再照此执行。"
             )
     warn_block = "".join(f"> ⚠️ {w}\n" for w in warnings)
     warn_block = f"{warn_block}\n" if warn_block else ""
@@ -434,7 +431,7 @@ cover:
 ---
 > 📡 自动同步: 每天由 cron 触发 `scripts/sync_index_signal_blog.py --push` 更新
 > 策略来源: content/posts/投资策略-9-场内配置.md
-> 数据来源: FenglaiData（每次生成前先跑 `./fenglai update --datasets index_daily csindex_daily` 更新）
+> 数据来源: FenglaiData（每次生成前先跑 `./fenglai daily` 更新）
 > 风险提示: 信号仅供参考，不构成投资建议。市场有风险，投资需谨慎。
 
 ---

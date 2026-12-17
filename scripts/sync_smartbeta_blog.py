@@ -40,7 +40,7 @@
     会把减仓机制废掉。
 
 说明：
-    - **数据先更新再取**：开跑前调 `./fenglai update --datasets csindex_daily`。
+    - **数据先更新再取**：开跑前调 `./fenglai daily`（每天会变的那 5 张表）。
       更新失败（SDK 登不上 / 断网 / 限流）不终止，用库里现有数据出报告，并在
       文首挂数据陈旧的警告。
     - 输出与前端只依赖标准库，不装 pandas，也不需要 FenglaiData 的 .venv。
@@ -68,7 +68,7 @@ FENGLAI_ROOT = Path(
     os.environ.get("FENGLAI_DATA_ROOT", str(Path.home() / "Develop" / "FenglaiData"))
 )
 FENGLAI_CLI = FENGLAI_ROOT / "fenglai"
-# 每日增量的超时（秒）。只更新一张表，实测 10 秒级，留足 SDK 重试与限流的余量
+# 每日增量的超时（秒）。实测 ./fenglai daily 约 1.5 分钟，留足 SDK 重试与限流的余量
 UPDATE_TIMEOUT = 600
 
 # 策略参数（改这里就等于改规则）
@@ -121,14 +121,14 @@ def _sql() -> str:
 
 
 def update_data() -> None:
-    """先跑 FenglaiData 的每日增量，把最新交易日数据拉进库再取数。
+    """先跑 FenglaiData 的每日增量（`./fenglai daily`，约 1.5 分钟）再取数。
 
     失败不终止：SDK 登不上、限流、断网时继续跑，用库里已有的数据出报告，
     文章顶部会因数据过旧而挂上警告。
     """
     if not FENGLAI_CLI.exists():
         raise SystemExit(f"找不到取数入口：{FENGLAI_CLI}（用 FENGLAI_DATA_ROOT 指定）")
-    cmd = [str(FENGLAI_CLI), "update", "--datasets", TABLE]
+    cmd = [str(FENGLAI_CLI), "daily"]
     print(f"[update] {' '.join(cmd[1:])} …", flush=True)
     try:
         proc = subprocess.run(
@@ -168,7 +168,7 @@ def fetch_series() -> dict[str, list[tuple[str, float]]]:
         raise SystemExit(
             f"取数结果里没有 {'、'.join(missing)}。\n"
             f"确认 FenglaiData 的 config/config.toml 收了这只代码，"
-            f"并跑过 ./fenglai update 或 ./fenglai download --dataset {TABLE} --code ..."
+            f"并跑过 ./fenglai daily 或 ./fenglai download --dataset {TABLE} --code ..."
         )
     return out
 
@@ -287,7 +287,7 @@ def _warn_block(signals: dict[str, dict], now: datetime) -> str:
         if lag > 4:
             lines.append(
                 f"{name}的数据停在 {d}，距今 {lag} 天，对应信号可能已失效，"
-                "先确认 FenglaiData 的 `./fenglai update` 是否跑过再照此执行。"
+                "先确认 FenglaiData 的 `./fenglai daily` 是否跑过再照此执行。"
             )
     if not lines:
         return ""
@@ -455,7 +455,7 @@ cover:
   caption: ""
 ---
 > 📡 自动同步: 每交易日 08:05 由 cron 触发 `scripts/sync_smartbeta_blog.py --push` 更新
-> 数据来源: FenglaiData 本地只读库（生成前先跑 `./fenglai update --datasets csindex_daily`）
+> 数据来源: FenglaiData 本地只读库（生成前先跑 `./fenglai daily`）
 > 风险提示: 信号仅供参考，不构成投资建议。市场有风险，投资需谨慎。
 
 ---
